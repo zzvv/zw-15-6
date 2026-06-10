@@ -54,7 +54,11 @@ function App() {
 
       const unlocked = recordLevelClear(levelId, usedHint)
       if (unlocked.length > 0) {
-        setNewlyUnlockedAchievements(prev => [...prev, ...unlocked])
+        setNewlyUnlockedAchievements(prev => {
+          const existingIds = prev.map(a => a.id)
+          const uniqueNew = unlocked.filter(a => !existingIds.includes(a.id))
+          return [...prev, ...uniqueNew]
+        })
       }
     }
   }, [level, placedObjects, screen, won, levelId, progress, usedHint])

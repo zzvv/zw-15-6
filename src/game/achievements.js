@@ -142,25 +142,33 @@ export function recordLevelStart() {
 
 export function recordLevelClear(levelId, usedHint) {
   const stats = getAchievementStats()
+  let statsChanged = false
 
   if (!stats.clearedLevels.includes(levelId)) {
     stats.clearedLevels.push(levelId)
     stats.completedLevels = stats.clearedLevels.length
-    stats.consecutiveClears += 1
+    statsChanged = true
+  }
 
-    if (!usedHint && !stats.clearedWithNoHint.includes(levelId)) {
-      stats.clearedWithNoHint.push(levelId)
-      stats.noHintClears = stats.clearedWithNoHint.length
+  stats.consecutiveClears += 1
+  statsChanged = true
+
+  if (!usedHint && !stats.clearedWithNoHint.includes(levelId)) {
+    stats.clearedWithNoHint.push(levelId)
+    stats.noHintClears = stats.clearedWithNoHint.length
+    statsChanged = true
+  }
+
+  if (stats.levelStartTime) {
+    const elapsed = (Date.now() - stats.levelStartTime) / 1000
+    if (elapsed <= 60) {
+      stats.fastClears += 1
     }
-
-    if (stats.levelStartTime) {
-      const elapsed = (Date.now() - stats.levelStartTime) / 1000
-      if (elapsed <= 60) {
-        stats.fastClears += 1
-      }
-    }
-
     stats.levelStartTime = null
+    statsChanged = true
+  }
+
+  if (statsChanged) {
     saveAchievementStats(stats)
   }
 
