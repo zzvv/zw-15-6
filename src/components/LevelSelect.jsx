@@ -1,20 +1,29 @@
-import { ArrowLeft, Lock, CheckCircle, Circle } from 'lucide-react'
+import { ArrowLeft, Lock, CheckCircle, Circle, User } from 'lucide-react'
 import { LEVELS } from '../game/levels'
 
-export default function LevelSelect({ progress, onSelect, onBack }) {
+export default function LevelSelect({ progress, onSelect, onBack, onProfile }) {
   const isUnlocked = (id) => id === 1 || progress.completed.includes(id - 1) || id <= progress.current
   const isCompleted = (id) => progress.completed.includes(id)
 
   return (
     <div className="h-screen w-screen bg-game-bg flex flex-col">
-      <div className="flex items-center gap-4 p-6 border-b border-panel-border">
+      <div className="flex items-center justify-between p-6 border-b border-panel-border">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={onBack}
+            className="p-2 rounded-lg hover:bg-panel-border transition text-gray-400 hover:text-white"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h2 className="text-2xl font-bold text-white">选择关卡</h2>
+        </div>
         <button
-          onClick={onBack}
-          className="p-2 rounded-lg hover:bg-panel-border transition text-gray-400 hover:text-white"
+          onClick={onProfile}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-panel-bg border border-panel-border hover:border-laser-blue/50 text-gray-300 hover:text-white transition-all"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <User className="w-4 h-4" />
+          <span className="text-sm">个人资料</span>
         </button>
-        <h2 className="text-2xl font-bold text-white">选择关卡</h2>
       </div>
 
       <div className="flex-1 overflow-auto p-8">

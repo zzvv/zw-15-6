@@ -60,3 +60,21 @@ body {
 .slide-in {
   animation: slide-in 0.3s ease-out;
 }
+
+@keyframes achievement-slide-in {
+  from {
+    transform: translateX(400px);
+    opacity: 0;
+  }
+  50% {
+    transform: translateX(-10px);
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-achievement-slide-in {
+  animation: achievement-slide-in 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
+}

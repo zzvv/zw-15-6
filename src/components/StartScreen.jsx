@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { Zap, Play, Lightbulb } from 'lucide-react'
+import { Zap, Play, Lightbulb, User } from 'lucide-react'
 
-export default function StartScreen({ onStart }) {
+export default function StartScreen({ onStart, onProfile }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
@@ -73,6 +73,15 @@ export default function StartScreen({ onStart }) {
         <div className="mt-8 flex justify-center gap-8 text-sm text-gray-500">
           <span className="flex items-center gap-1"><Zap className="w-4 h-4 text-laser-yellow" /> 10 个关卡</span>
           <span className="flex items-center gap-1"><Zap className="w-4 h-4 text-laser-red" /> 6 种光学元件</span>
+        </div>
+        <div className="mt-6 flex justify-center">
+          <button
+            onClick={onProfile}
+            className="flex items-center gap-2 px-6 py-2.5 bg-panel-bg border border-panel-border hover:border-laser-blue/50 text-gray-300 hover:text-white rounded-xl transition-all"
+          >
+            <User className="w-4 h-4" />
+            个人资料
+          </button>
         </div>
       </div>
     </div>

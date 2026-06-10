@@ -3,10 +3,17 @@ import { LEVELS, getLevelProgress, saveLevelProgress } from './game/levels'
 import { simulate } from './game/engine'
 import { renderGame } from './game/renderer'
 import { useGameLoop } from './hooks/useGameLoop'
+import {
+  recordLevelStart,
+  recordLevelClear,
+  resetConsecutiveClears,
+} from './game/achievements'
 import StartScreen from './components/StartScreen'
 import LevelSelect from './components/LevelSelect'
 import Toolbar from './components/Toolbar'
 import LevelInfo from './components/LevelInfo'
+import Profile from './components/Profile'
+import AchievementToast from './components/AchievementToast'
 
 function App() {
   const [screen, setScreen] = useState('start')
@@ -18,14 +25,15 @@ function App() {
   const [activatedTargets, setActivatedTargets] = useState([])
   const [won, setWon] = useState(false)
   const [showHint, setShowHint] = useState(false)
+  const [usedHint, setUsedHint] = useState(false)
   const [progress, setProgress] = useState(getLevelProgress())
+  const [newlyUnlockedAchievements, setNewlyUnlockedAchievements] = useState([])
 
   const canvasRef = useRef(null)
   const timeRef = useRef(0)
 
   const level = LEVELS.find(l => l.id === levelId) || LEVELS[0]
 
-  // Simulate ray tracing whenever level or placed objects change
   useEffect(() => {
     if (screen !== 'game') return
     const result = simulate(level, placedObjects)
@@ -43,10 +51,14 @@ function App() {
       }
       setProgress(newProgress)
       saveLevelProgress(newProgress)
-    }
-  }, [level, placedObjects, screen, won, levelId, progress])
 
-  // Canvas rendering loop
+      const unlocked = recordLevelClear(levelId, usedHint)
+      if (unlocked.length > 0) {
+        setNewlyUnlockedAchievements(prev => [...prev, ...unlocked])
+      }
+    }
+  }, [level, placedObjects, screen, won, levelId, progress, usedHint])
+
   useGameLoop(useCallback((time) => {
     if (screen !== 'game') return
     timeRef.current = time
@@ -65,7 +77,6 @@ function App() {
     const y = (e.clientY - rect.top) * (canvas.height / rect.height)
     const point = { x, y }
 
-    // Check if clicked on an existing placed object
     const clickedObj = placedObjects.find(obj => {
       const dist = Math.sqrt((obj.x - x) ** 2 + (obj.y - y) ** 2)
       return dist < 30
@@ -77,7 +88,6 @@ function App() {
       return
     }
 
-    // Check if clicked on fixed object
     const allFixed = [
       ...(level.fixedMirrors || []),
       ...(level.fixedPrisms || []),
@@ -96,7 +106,6 @@ function App() {
       return
     }
 
-    // Place new object if tool selected
     if (selectedTool) {
       const invItem = (level.inventory || []).find(i => i.type === selectedTool)
       if (!invItem) return
@@ -141,12 +150,18 @@ function App() {
     setSelectedObjectId(null)
     setWon(false)
     setShowHint(false)
-    // Reset fixed object angles to original
-    // We don't have original angles stored, so we reload level
+    setUsedHint(false)
     window.location.reload()
   }, [])
 
-  // Keyboard shortcuts
+  const handleHint = useCallback(() => {
+    setShowHint(prev => {
+      const newVal = !prev
+      if (newVal) setUsedHint(true)
+      return newVal
+    })
+  }, [])
+
   useEffect(() => {
     if (screen !== 'game') return
     const onKey = (e) => {
@@ -163,12 +178,13 @@ function App() {
         setSelectedTool(null)
       }
       if (e.key === 'h' || e.key === 'H') {
-        setShowHint(prev => !prev)
+        e.preventDefault()
+        handleHint()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [screen, handleRotate, handleDelete])
+  }, [screen, handleRotate, handleDelete, handleHint])
 
   const startLevel = (id) => {
     setLevelId(id)
@@ -177,92 +193,159 @@ function App() {
     setSelectedTool(null)
     setWon(false)
     setShowHint(false)
+    setUsedHint(false)
     setScreen('game')
+    recordLevelStart()
+  }
+
+  const goToLevels = () => {
+    if (screen === 'game') {
+      resetConsecutiveClears()
+    }
+    setScreen('levels')
+  }
+
+  const dismissAchievement = (index) => {
+    setNewlyUnlockedAchievements(prev => prev.filter((_, i) => i !== index))
   }
 
   if (screen === 'start') {
-    return <StartScreen onStart={() => setScreen('levels')} />
+    return (
+      <>
+        <StartScreen onStart={() => setScreen('levels')} onProfile={() => setScreen('profile')} />
+        {newlyUnlockedAchievements.map((achievement, index) => (
+          <AchievementToast
+            key={`${achievement.id}-${index}`}
+            achievement={achievement}
+            onClose={() => dismissAchievement(index)}
+          />
+        ))}
+      </>
+    )
   }
 
   if (screen === 'levels') {
-    return <LevelSelect progress={progress} onSelect={startLevel} onBack={() => setScreen('start')} />
+    return (
+      <>
+        <LevelSelect
+          progress={progress}
+          onSelect={startLevel}
+          onBack={() => setScreen('start')}
+          onProfile={() => setScreen('profile')}
+        />
+        {newlyUnlockedAchievements.map((achievement, index) => (
+          <AchievementToast
+            key={`${achievement.id}-${index}`}
+            achievement={achievement}
+            onClose={() => dismissAchievement(index)}
+          />
+        ))}
+      </>
+    )
+  }
+
+  if (screen === 'profile') {
+    return (
+      <>
+        <Profile onBack={() => setScreen('start')} />
+        {newlyUnlockedAchievements.map((achievement, index) => (
+          <AchievementToast
+            key={`${achievement.id}-${index}`}
+            achievement={achievement}
+            onClose={() => dismissAchievement(index)}
+          />
+        ))}
+      </>
+    )
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-game-bg overflow-hidden">
-      <LevelInfo
-        level={level}
-        activatedCount={activatedTargets.length}
-        totalTargets={(level.targets || []).length}
-        won={won}
-        onBack={() => setScreen('levels')}
-        onReset={handleReset}
-        onHint={() => setShowHint(!showHint)}
-      />
-
-      <div className="flex-1 flex overflow-hidden">
-        <Toolbar
-          inventory={level.inventory || []}
-          selectedTool={selectedTool}
-          onSelectTool={setSelectedTool}
-          placedCounts={placedObjects.reduce((acc, obj) => {
-            acc[obj.type] = (acc[obj.type] || 0) + 1
-            return acc
-          }, {})}
+    <>
+      <div className="h-screen w-screen flex flex-col bg-game-bg overflow-hidden">
+        <LevelInfo
+          level={level}
+          activatedCount={activatedTargets.length}
+          totalTargets={(level.targets || []).length}
+          won={won}
+          onBack={goToLevels}
+          onReset={handleReset}
+          onHint={handleHint}
         />
 
-        <div className="flex-1 flex items-center justify-center p-4 relative">
-          <canvas
-            ref={canvasRef}
-            width={level.width}
-            height={level.height}
-            onClick={handleCanvasClick}
-            className="canvas-container cursor-crosshair max-w-full max-h-full"
-            style={{ aspectRatio: `${level.width}/${level.height}` }}
+        <div className="flex-1 flex overflow-hidden">
+          <Toolbar
+            inventory={level.inventory || []}
+            selectedTool={selectedTool}
+            onSelectTool={setSelectedTool}
+            placedCounts={placedObjects.reduce((acc, obj) => {
+              acc[obj.type] = (acc[obj.type] || 0) + 1
+              return acc
+            }, {})}
           />
 
-          {showHint && (
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-panel-bg border border-panel-border px-6 py-3 rounded-lg shadow-lg max-w-xl text-center slide-in">
-              <p className="text-sm text-gray-300">
-                {Array.isArray(level.hints) ? level.hints[0] : level.hints}
-              </p>
-            </div>
-          )}
+          <div className="flex-1 flex items-center justify-center p-4 relative">
+            <canvas
+              ref={canvasRef}
+              width={level.width}
+              height={level.height}
+              onClick={handleCanvasClick}
+              className="canvas-container cursor-crosshair max-w-full max-h-full"
+              style={{ aspectRatio: `${level.width}/${level.height}` }}
+            />
 
-          {won && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-50">
-              <div className="bg-panel-bg border-2 border-laser-green rounded-2xl p-8 text-center shadow-2xl animate-pulse-glow">
-                <h2 className="text-3xl font-bold text-laser-green mb-2">关卡完成！</h2>
-                <p className="text-gray-400 mb-6">你成功点亮了所有目标</p>
-                <div className="flex gap-4 justify-center">
-                  <button
-                    onClick={() => setScreen('levels')}
-                    className="px-6 py-2 rounded-lg bg-panel-border hover:bg-gray-600 text-white transition"
-                  >
-                    关卡选择
-                  </button>
-                  {levelId < LEVELS.length && (
-                    <button
-                      onClick={() => startLevel(levelId + 1)}
-                      className="px-6 py-2 rounded-lg bg-laser-green hover:bg-green-500 text-black font-semibold transition"
-                    >
-                      下一关
-                    </button>
+            {showHint && (
+              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-panel-bg border border-panel-border px-6 py-3 rounded-lg shadow-lg max-w-xl text-center slide-in">
+                <p className="text-sm text-gray-300">
+                  {Array.isArray(level.hints) ? level.hints[0] : level.hints}
+                </p>
+              </div>
+            )}
+
+            {won && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-50">
+                <div className="bg-panel-bg border-2 border-laser-green rounded-2xl p-8 text-center shadow-2xl animate-pulse-glow">
+                  <h2 className="text-3xl font-bold text-laser-green mb-2">关卡完成！</h2>
+                  <p className="text-gray-400 mb-6">你成功点亮了所有目标</p>
+                  {usedHint && (
+                    <p className="text-xs text-gray-500 mb-4">（使用了提示）</p>
                   )}
+                  <div className="flex gap-4 justify-center">
+                    <button
+                      onClick={goToLevels}
+                      className="px-6 py-2 rounded-lg bg-panel-border hover:bg-gray-600 text-white transition"
+                    >
+                      关卡选择
+                    </button>
+                    {levelId < LEVELS.length && (
+                      <button
+                        onClick={() => startLevel(levelId + 1)}
+                        className="px-6 py-2 rounded-lg bg-laser-green hover:bg-green-500 text-black font-semibold transition"
+                      >
+                        下一关
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {selectedObjectId && (
-            <div className="absolute top-4 right-4 bg-panel-bg border border-panel-border rounded-lg p-3 text-xs text-gray-400">
-              <p>选中物体</p>
-              <p className="text-white mt-1">按 R 旋转 | Delete 删除</p>
-            </div>
-          )}
+            {selectedObjectId && (
+              <div className="absolute top-4 right-4 bg-panel-bg border border-panel-border rounded-lg p-3 text-xs text-gray-400">
+                <p>选中物体</p>
+                <p className="text-white mt-1">按 R 旋转 | Delete 删除</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      {newlyUnlockedAchievements.map((achievement, index) => (
+        <AchievementToast
+          key={`${achievement.id}-${index}`}
+          achievement={achievement}
+          onClose={() => dismissAchievement(index)}
+        />
+      ))}
+    </>
   )
 }
 
